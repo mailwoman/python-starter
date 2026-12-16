@@ -1,0 +1,14 @@
+[project]
+name = "{{ project_name | lower | replace(' ', '-') | replace('_', '-') }}"
+version = "0.1.0"
+description = "Python application using Mailwoman for postal-address parsing and geocoding."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "{{ author_name }}" }]
+dependencies = [
+    "mailwoman-client>=6.0.0,<7",
+]
+
+[tool.uv]
+package = false

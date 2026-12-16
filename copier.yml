@@ -1,0 +1,27 @@
+_min_copier_version: "9.0.0"
+_subdirectory: template
+
+project_name:
+  type: str
+  help: Project name (used in pyproject.toml and documentation)
+  default: my-mailwoman-app
+
+mailwoman_version:
+  type: str
+  help: Mailwoman container image tag from ghcr.io/sister-software/mailwoman
+  default: "12.6.0"
+
+mailwoman_port:
+  type: int
+  help: Localhost port to expose the Mailwoman /v1 HTTP API
+  default: 3000
+
+refuse_obligations:
+  type: str
+  help: Comma-separated dataset license obligations to refuse (leave empty to allow all)
+  default: share-alike
+
+author_name:
+  type: str
+  help: Author or organization name for pyproject.toml and LICENSE
+  default: Mailwoman User

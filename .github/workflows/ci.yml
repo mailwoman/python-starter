@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify-template:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out template
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Render Copier template with defaults
+        run: uvx copier copy --defaults . /tmp/rendered-python-app
+
+      - name: Sync dependencies against PyPI mailwoman-client
+        working-directory: /tmp/rendered-python-app
+        run: uv sync
+
+      - name: Compile and smoke-check generated example
+        working-directory: /tmp/rendered-python-app
+        run: |
+          uv run python -m py_compile src/example.py
+          uv run python -c "
+          import importlib.util
+          from pathlib import Path
+          from mailwoman_client import MailwomanClient, PhotonClient
+          from mailwoman_client.mailwoman.models import BatchRequest, GeocodeRequest, ParseRequest
+
+          spec = importlib.util.spec_from_file_location('example', Path('src/example.py'))
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+
+          photon, local = mod.create_clients()
+          assert isinstance(photon, PhotonClient)
+          assert isinstance(local, MailwomanClient)
+          assert ParseRequest(address='1600 Pennsylvania Ave NW, Washington, DC 20500').address
+          assert GeocodeRequest(address='1600 Pennsylvania Ave NW, Washington, DC 20500').address
+          assert len(BatchRequest(addresses=['a', 'b']).addresses) == 2
+          print('Smoke check OK:', photon._base_url, local._base_url)
+          "
+
+      - name: Validate docker-compose.yml
+        working-directory: /tmp/rendered-python-app
+        run: docker compose config -q

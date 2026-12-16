@@ -1,0 +1,122 @@
+"""Example client calls against Mailwoman's hosted Photon trial and local /v1 API.
+
+Run without a local server to query the hosted Photon autocomplete endpoint:
+
+    uv run python src/example.py
+
+Start the local Mailwoman container (`docker compose up -d`) to run `/v1/parse`,
+`/v1/geocode`, and `/v1/batch` against `MAILWOMAN_BASE_URL` as well.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+import httpx
+from mailwoman_client import MailwomanClient, PhotonClient
+from mailwoman_client.mailwoman.api.geocoding import batch, geocode
+from mailwoman_client.mailwoman.api.parsing import parse_post
+from mailwoman_client.mailwoman.models import (
+    APIError,
+    BatchRequest,
+    BatchResponse,
+    BatchResponseResultsItemType1,
+    GeocodeOutcome,
+    GeocodeRequest,
+    ParseOutcome,
+    ParseRequest,
+)
+from mailwoman_client.photon.api.geocoding import search as photon_search
+from mailwoman_client.photon.models import PhotonFeatureCollection
+from mailwoman_client.photon.types import UNSET
+
+DEFAULT_MAILWOMAN_URL = "http://127.0.0.1:{{ mailwoman_port }}"
+
+
+def create_clients(
+    base_url: str | None = None,
+) -> tuple[PhotonClient, MailwomanClient]:
+    """Instantiate the hosted Photon client and the local Mailwoman /v1 client."""
+    resolved_url = base_url or os.environ.get("MAILWOMAN_BASE_URL", DEFAULT_MAILWOMAN_URL)
+    return PhotonClient.hosted(), MailwomanClient(base_url=resolved_url)
+
+
+def run_hosted_photon(client: PhotonClient, query: str = "berlin", limit: int = 3) -> None:
+    """Query the public Photon trial endpoint (works with zero local setup)."""
+    print(f"=== Hosted Photon autocomplete ({client._base_url}) ===")
+    result = photon_search.sync(client=client, q=query, limit=limit)
+    if not isinstance(result, PhotonFeatureCollection):
+        print(f"Unexpected Photon response: {result!r}")
+        return
+
+    for feature in result.features:
+        lon, lat = feature.geometry.coordinates
+        props = feature.properties
+        name = props.name if (props.name is not UNSET and props.name) else "?"
+        country = props.country if (props.country is not UNSET and props.country) else "?"
+        print(f"  {name} [{country}] -> {lat:.4f}, {lon:.4f}")
+
+
+def run_local_mailwoman(client: MailwomanClient) -> None:
+    """Call /v1/parse, /v1/geocode, and /v1/batch against a local Mailwoman server."""
+    sample_address = "1600 Pennsylvania Ave NW, Washington, DC 20500"
+    print(f"\n=== Local Mailwoman /v1 API ({client._base_url}) ===")
+
+    # 1. /v1/parse (works with zero geographic data mounted)
+    parsed = parse_post.sync(client=client, body=ParseRequest(address=sample_address))
+    if isinstance(parsed, ParseOutcome):
+        top = parsed.solutions[0].to_dict() if parsed.solutions else {}
+        print(f"  /v1/parse -> {len(parsed.solutions)} solution(s), top={top}")
+    elif isinstance(parsed, APIError):
+        print(f"  /v1/parse error: {parsed.error}")
+
+    # 2. /v1/geocode (requires gazetteer data mounted at /data; returns 503 otherwise)
+    geocoded = geocode.sync(client=client, body=GeocodeRequest(address=sample_address))
+    if isinstance(geocoded, GeocodeOutcome):
+        print(
+            f"  /v1/geocode -> tier={geocoded.resolution_tier.value}, "
+            f"coords=({geocoded.lat}, {geocoded.lon}), "
+            f"locality={geocoded.locality!r}, region={geocoded.region!r}"
+        )
+    elif isinstance(geocoded, APIError):
+        print(f"  /v1/geocode error: {geocoded.error} ({geocoded.detail})")
+
+    # 3. /v1/batch (requires gazetteer data mounted at /data; returns 503 otherwise)
+    batch_addresses = [
+        sample_address,
+        "10 Downing Street, London SW1A 2AA, UK",
+    ]
+    batched = batch.sync(client=client, body=BatchRequest(addresses=batch_addresses))
+    if isinstance(batched, BatchResponse):
+        print(f"  /v1/batch -> {len(batched.results)} result(s):")
+        for item in batched.results:
+            if isinstance(item, GeocodeOutcome):
+                print(
+                    f"    {item.input_!r} -> tier={item.resolution_tier.value}, "
+                    f"coords=({item.lat}, {item.lon})"
+                )
+            elif isinstance(item, BatchResponseResultsItemType1):
+                print(f"    {item.input_!r} -> error={item.error}")
+    elif isinstance(batched, APIError):
+        print(f"  /v1/batch error: {batched.error} ({batched.detail})")
+
+
+def main() -> int:
+    photon_client, mailwoman_client = create_clients()
+
+    run_hosted_photon(photon_client)
+
+    try:
+        run_local_mailwoman(mailwoman_client)
+    except httpx.ConnectError:
+        print(
+            f"\nLocal Mailwoman server is not reachable at {mailwoman_client._base_url}.\n"
+            "Start it with `docker compose up -d` and re-run `uv run python src/example.py`.",
+            file=sys.stderr,
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
