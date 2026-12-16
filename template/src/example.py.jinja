@@ -10,25 +10,25 @@ Start the local Mailwoman container (`docker compose up -d`) to run `/v1/parse`,
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 
 import httpx
 from mailwoman_client import MailwomanClient, PhotonClient
-from mailwoman_client.mailwoman.api.geocoding import batch, geocode
-from mailwoman_client.mailwoman.api.parsing import parse_post
+from mailwoman_client.mailwoman.api.geocoding import geocode_address, geocode_batch
+from mailwoman_client.mailwoman.api.parsing import parse_address
 from mailwoman_client.mailwoman.models import (
     APIError,
     BatchRequest,
-    BatchResponse,
-    BatchResponseResultsItemType1,
-    GeocodeOutcome,
+    BatchRowError,
     GeocodeRequest,
-    ParseOutcome,
     ParseRequest,
+    StampedBatchResponse,
+    StampedParseResponse,
 )
 from mailwoman_client.photon.api.geocoding import search as photon_search
-from mailwoman_client.photon.models import PhotonFeatureCollection
+from mailwoman_client.photon.models import StampedPhotonFeatureCollection
 from mailwoman_client.photon.types import UNSET
 
 DEFAULT_MAILWOMAN_URL = "http://127.0.0.1:{{ mailwoman_port }}"
@@ -46,7 +46,7 @@ def run_hosted_photon(client: PhotonClient, query: str = "berlin", limit: int = 
     """Query the public Photon trial endpoint (works with zero local setup)."""
     print(f"=== Hosted Photon autocomplete ({client._base_url}) ===")
     result = photon_search.sync(client=client, q=query, limit=limit)
-    if not isinstance(result, PhotonFeatureCollection):
+    if not isinstance(result, StampedPhotonFeatureCollection):
         print(f"Unexpected Photon response: {result!r}")
         return
 
@@ -64,40 +64,42 @@ def run_local_mailwoman(client: MailwomanClient) -> None:
     print(f"\n=== Local Mailwoman /v1 API ({client._base_url}) ===")
 
     # 1. /v1/parse (works with zero geographic data mounted)
-    parsed = parse_post.sync(client=client, body=ParseRequest(address=sample_address))
-    if isinstance(parsed, ParseOutcome):
-        top = parsed.solutions[0].to_dict() if parsed.solutions else {}
-        print(f"  /v1/parse -> {len(parsed.solutions)} solution(s), top={top}")
+    parsed = parse_address.sync(client=client, body=ParseRequest(address=sample_address))
+    if isinstance(parsed, StampedParseResponse):
+        parts = [(c.tag, c.value) for c in parsed.components]
+        print(f"  /v1/parse -> {len(parts)} component(s): {parts}")
     elif isinstance(parsed, APIError):
         print(f"  /v1/parse error: {parsed.error}")
 
     # 2. /v1/geocode (requires gazetteer data mounted at /data; returns 503 otherwise)
-    geocoded = geocode.sync(client=client, body=GeocodeRequest(address=sample_address))
-    if isinstance(geocoded, GeocodeOutcome):
+    geo_res = geocode_address.sync_detailed(client=client, body=GeocodeRequest(address=sample_address))
+    if geo_res.status_code == 200:
+        payload = json.loads(geo_res.content)
         print(
-            f"  /v1/geocode -> tier={geocoded.resolution_tier.value}, "
-            f"coords=({geocoded.lat}, {geocoded.lon}), "
-            f"locality={geocoded.locality!r}, region={geocoded.region!r}"
+            f"  /v1/geocode -> kind={payload.get('kind')}, "
+            f"coords=({payload.get('lat')}, {payload.get('lon')}), "
+            f"label={payload.get('label')!r}"
         )
-    elif isinstance(geocoded, APIError):
-        print(f"  /v1/geocode error: {geocoded.error} ({geocoded.detail})")
+    elif isinstance(geo_res.parsed, APIError):
+        print(f"  /v1/geocode error: {geo_res.parsed.error} ({geo_res.parsed.detail})")
 
     # 3. /v1/batch (requires gazetteer data mounted at /data; returns 503 otherwise)
     batch_addresses = [
         sample_address,
         "10 Downing Street, London SW1A 2AA, UK",
     ]
-    batched = batch.sync(client=client, body=BatchRequest(addresses=batch_addresses))
-    if isinstance(batched, BatchResponse):
+    batched = geocode_batch.sync(client=client, body=BatchRequest(addresses=batch_addresses))
+    if isinstance(batched, StampedBatchResponse):
         print(f"  /v1/batch -> {len(batched.results)} result(s):")
         for item in batched.results:
-            if isinstance(item, GeocodeOutcome):
-                print(
-                    f"    {item.input_!r} -> tier={item.resolution_tier.value}, "
-                    f"coords=({item.lat}, {item.lon})"
-                )
-            elif isinstance(item, BatchResponseResultsItemType1):
+            if isinstance(item, BatchRowError):
                 print(f"    {item.input_!r} -> error={item.error}")
+            else:
+                data = item.to_dict()
+                print(
+                    f"    {data.get('input')!r} -> kind={data.get('kind')}, "
+                    f"coords=({data.get('lat')}, {data.get('lon')})"
+                )
     elif isinstance(batched, APIError):
         print(f"  /v1/batch error: {batched.error} ({batched.detail})")
 
