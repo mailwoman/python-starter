@@ -9,12 +9,12 @@ project_name:
 mailwoman_version:
   type: str
   help: Mailwoman container image tag from ghcr.io/sister-software/mailwoman
-  default: "12.6.0"
+  default: "latest"
 
 mailwoman_port:
   type: int
-  help: Localhost port to expose the Mailwoman /v1 HTTP API
-  default: 3000
+  help: Localhost port to expose the Mailwoman HTTP + OGC API
+  default: 9895
 
 refuse_obligations:
   type: str

@@ -5,7 +5,7 @@ Python starter application using [`mailwoman-client`](https://pypi.org/project/m
 ## Prerequisites
 
 - Python 3.10 or newer and [`uv`](https://docs.astral.sh/uv/)
-- Docker or Podman (only required when calling the local `/v1/*` server)
+- Docker or Podman (only required when calling the local Mailwoman HTTP + OGC server)
 
 ## Quick start (zero local server setup)
 
@@ -26,7 +26,7 @@ mkdir -p mailwoman-data
 docker compose up -d
 ```
 
-Without geographic data in `./mailwoman-data`, the server boots in parse-only mode: `/v1/parse` succeeds and `/v1/geocode` and `/v1/batch` return HTTP `503`.
+Without geographic data in `./mailwoman-data`, the server boots in parse-only mode: `/parse` succeeds and `/geocode` and `/batch` return HTTP `503`.
 
 To enable local geocoding, pull the candidate gazetteer (and any national address-point bundles you need) into `./mailwoman-data` before starting or restarting the container:
 

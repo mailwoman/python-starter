@@ -1,11 +1,11 @@
-"""Example client calls against Mailwoman's hosted Photon trial and local /v1 API.
+"""Example client calls against Mailwoman's hosted Photon trial and local HTTP API.
 
 Run without a local server to query the hosted Photon autocomplete endpoint:
 
     uv run python src/example.py
 
-Start the local Mailwoman container (`docker compose up -d`) to run `/v1/parse`,
-`/v1/geocode`, and `/v1/batch` against `MAILWOMAN_BASE_URL` as well.
+Start the local Mailwoman container (`docker compose up -d`) to run `/parse`,
+`/geocode`, and `/batch` against `MAILWOMAN_BASE_URL` as well.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ DEFAULT_MAILWOMAN_URL = "http://127.0.0.1:{{ mailwoman_port }}"
 def create_clients(
     base_url: str | None = None,
 ) -> tuple[PhotonClient, MailwomanClient]:
-    """Instantiate the hosted Photon client and the local Mailwoman /v1 client."""
+    """Instantiate the hosted Photon client and the local Mailwoman HTTP client."""
     resolved_url = base_url or os.environ.get("MAILWOMAN_BASE_URL", DEFAULT_MAILWOMAN_URL)
     return PhotonClient.hosted(), MailwomanClient(base_url=resolved_url)
 
@@ -59,38 +59,38 @@ def run_hosted_photon(client: PhotonClient, query: str = "berlin", limit: int = 
 
 
 def run_local_mailwoman(client: MailwomanClient) -> None:
-    """Call /v1/parse, /v1/geocode, and /v1/batch against a local Mailwoman server."""
+    """Call /parse, /geocode, and /batch against a local Mailwoman server."""
     sample_address = "1600 Pennsylvania Ave NW, Washington, DC 20500"
-    print(f"\n=== Local Mailwoman /v1 API ({client._base_url}) ===")
+    print(f"\n=== Local Mailwoman HTTP API ({client._base_url}) ===")
 
-    # 1. /v1/parse (works with zero geographic data mounted)
+    # 1. /parse (works with zero geographic data mounted)
     parsed = parse_address.sync(client=client, body=ParseRequest(address=sample_address))
     if isinstance(parsed, StampedParseResponse):
         parts = [(c.tag, c.value) for c in parsed.components]
-        print(f"  /v1/parse -> {len(parts)} component(s): {parts}")
+        print(f"  /parse -> {len(parts)} component(s): {parts}")
     elif isinstance(parsed, APIError):
-        print(f"  /v1/parse error: {parsed.error}")
+        print(f"  /parse error: {parsed.error}")
 
-    # 2. /v1/geocode (requires gazetteer data mounted at /data; returns 503 otherwise)
+    # 2. /geocode (requires gazetteer data mounted at /data; returns 503 otherwise)
     geo_res = geocode_address.sync_detailed(client=client, body=GeocodeRequest(address=sample_address))
     if geo_res.status_code == 200:
         payload = json.loads(geo_res.content)
         print(
-            f"  /v1/geocode -> kind={payload.get('kind')}, "
+            f"  /geocode -> kind={payload.get('kind')}, "
             f"coords=({payload.get('lat')}, {payload.get('lon')}), "
             f"label={payload.get('label')!r}"
         )
     elif isinstance(geo_res.parsed, APIError):
-        print(f"  /v1/geocode error: {geo_res.parsed.error} ({geo_res.parsed.detail})")
+        print(f"  /geocode error: {geo_res.parsed.error} ({geo_res.parsed.detail})")
 
-    # 3. /v1/batch (requires gazetteer data mounted at /data; returns 503 otherwise)
+    # 3. /batch (requires gazetteer data mounted at /data; returns 503 otherwise)
     batch_addresses = [
         sample_address,
         "10 Downing Street, London SW1A 2AA, UK",
     ]
     batched = geocode_batch.sync(client=client, body=BatchRequest(addresses=batch_addresses))
     if isinstance(batched, StampedBatchResponse):
-        print(f"  /v1/batch -> {len(batched.results)} result(s):")
+        print(f"  /batch -> {len(batched.results)} result(s):")
         for item in batched.results:
             if isinstance(item, BatchRowError):
                 print(f"    {item.input_!r} -> error={item.error}")
@@ -101,7 +101,7 @@ def run_local_mailwoman(client: MailwomanClient) -> None:
                     f"coords=({data.get('lat')}, {data.get('lon')})"
                 )
     elif isinstance(batched, APIError):
-        print(f"  /v1/batch error: {batched.error} ({batched.detail})")
+        print(f"  /batch error: {batched.error} ({batched.detail})")
 
 
 def main() -> int:
