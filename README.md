@@ -16,7 +16,7 @@ The generated `src/example.py` runs an autocomplete query against Mailwoman's ho
 ## What the template generates
 
 - `pyproject.toml`: Python 3.10+ project configured for `uv` depending on `mailwoman-client` from PyPI.
-- `docker-compose.yml`: Runs `ghcr.io/sister-software/mailwoman` (`platform: linux/amd64`, read-only `/data:ro` mount, `/health` probe, `MAILWOMAN_REFUSE_OBLIGATIONS`).
+- `docker-compose.yml`: Runs `ghcr.io/sister-software/mailwoman` (`platform: linux/amd64`, read-only `/data:ro` mount, `/health` probe, `MAILWOMAN_DATA_POLICY`).
 - `src/example.py`: Typed client usage for `PhotonClient.hosted()` and `MailwomanClient` (`/parse`, `/geocode`, `/batch`).
 - `.env.example`, `.gitignore`, `README.md`, and `LICENSE`.
 
@@ -27,7 +27,7 @@ The generated `src/example.py` runs an autocomplete query against Mailwoman's ho
 | `project_name` | `my-mailwoman-app` | Project name for `pyproject.toml` and `README.md` |
 | `mailwoman_version` | `latest` | Container tag for `ghcr.io/sister-software/mailwoman` |
 | `mailwoman_port` | `9895` | Localhost port mapped to container port `9895` |
-| `refuse_obligations` | `share-alike` | Default `MAILWOMAN_REFUSE_OBLIGATIONS` value |
+| `data_policy` | `standard` | Default `MAILWOMAN_DATA_POLICY` value |
 | `author_name` | `Mailwoman User` | Author name for `pyproject.toml` and `LICENSE` |
 
 Pass `--defaults` to accept all defaults non-interactively:

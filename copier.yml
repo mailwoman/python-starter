@@ -16,10 +16,10 @@ mailwoman_port:
   help: Localhost port to expose the Mailwoman HTTP + OGC API
   default: 9895
 
-refuse_obligations:
+data_policy:
   type: str
-  help: Comma-separated dataset license obligations to refuse (leave empty to allow all)
-  default: share-alike
+  help: Standing data-license policy (standard, strict, or comma-separated rules like no-share-alike)
+  default: standard
 
 author_name:
   type: str
